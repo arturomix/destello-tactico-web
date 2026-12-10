@@ -194,7 +194,7 @@ input[type=range]{accent-color:var(--ice);width:180px;height:28px}
     <button class="go" id="play">Jugar</button><span id="loaderr"></span>
     <div class="keys">
       <div><b>W A S D</b> moverte</div><div><b>Ratón</b> apuntar y encender el foco</div>
-      <div><b>Mayús</b> caminar en silencio</div><div><b>Z</b> agacharte</div>
+      <div><b>Mayús</b> caminar en silencio</div><div><b>Ctrl</b> agacharte</div>
       <div><b>Espacio</b> saltar</div><div><b>R</b> recargar</div>
       <div><b>E</b> instalar o desconectar el generador</div><div><b>B</b> tienda</div>
       <div><b>1</b> <b>2</b> cambiar de foco</div><div><b>G</b> lanzar humo</div>
@@ -1380,7 +1380,7 @@ function updatePlayer(dt){
   let wx=0,wz=0;
   if(K.KeyW||K.ArrowUp){wx+=fx;wz+=fz}if(K.KeyS||K.ArrowDown){wx-=fx;wz-=fz}if(K.KeyD||K.ArrowRight){wx+=rx;wz+=rz}if(K.KeyA||K.ArrowLeft){wx-=rx;wz-=rz}
   const L=Math.hypot(wx,wz);if(L>0){wx/=L;wz/=L}
-  p.crouch=!!K.KeyZ;const walking=!!(K.ShiftLeft||K.ShiftRight);
+  p.crouch=!!(K.ControlLeft||K.ControlRight||K.KeyZ);const walking=!!(K.ShiftLeft||K.ShiftRight);
   const w=curW(p);let sp=w.speed*(p.crouch?.45:walking?.5:1)*(p.slow>0?.6:1)*(scoped?.55:1);if(lock||act)sp=0;
   const k=p.onGround?12:1.6;p.vx+=(wx*sp-p.vx)*Math.min(1,dt*k);p.vz+=(wz*sp-p.vz)*Math.min(1,dt*k);
   p.x+=p.vx*dt;p.z+=p.vz*dt;
@@ -1597,6 +1597,8 @@ function frame(t){
 const cv=renderer.domElement;
 let everLocked=false;
 function lockFail(){if(everLocked||locked)return;freeLook=true;if(state==='play')setPause(false)}
+// Ctrl+W cierra la pestaña: mientras se juega, el navegador pregunta antes de salir
+addEventListener('beforeunload',ev=>{if(state==='play'){ev.preventDefault();ev.returnValue=''}});
 function lockPtr(){try{const p=cv.requestPointerLock();if(p&&p.catch)p.catch(lockFail)}catch(err){lockFail()}}
 document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===cv;
   if(locked){everLocked=true;freeLook=false;if(state==='play')setPause(false)}
