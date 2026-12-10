@@ -362,6 +362,17 @@ function traceWorld(ox,oy,oz,dx,dy,dz,max){
   return max;
 }
 const smokes=[];
+// gorras que quedan en el suelo donde alguien quedó deslumbrado (hasta la ronda siguiente)
+const caps=[];
+function dropCap(t){
+  const col=t.team==='blue'?0x2f6fd6:0xc8322b,m=new THREE.MeshStandardMaterial({color:col,roughness:.7,emissive:col,emissiveIntensity:.12}),g=new THREE.Group();
+  const crown=new THREE.Mesh(new THREE.SphereGeometry(.13,16,8,0,TAU,0,Math.PI/2),m);crown.scale.set(1,.8,1.08);crown.castShadow=true;
+  const brim=new THREE.Mesh(new THREE.CylinderGeometry(.11,.11,.015,16,1,false,-Math.PI/2,Math.PI),m);brim.scale.set(1,1,1.3);brim.position.set(0,.008,.1);brim.castShadow=true;
+  const btn=new THREE.Mesh(new THREE.SphereGeometry(.018,8,6),m);btn.position.y=.105;
+  const band=new THREE.Mesh(new THREE.TorusGeometry(.128,.008,6,20),new THREE.MeshStandardMaterial({color:0xf2efe6,roughness:.8}));band.rotation.x=Math.PI/2;band.position.y=.012;
+  g.add(crown,brim,btn,band);g.position.set(t.x,t.y+.005,t.z);g.rotation.set(rnd(-.12,.12),rnd(0,TAU),rnd(-.2,.2));scene.add(g);
+  caps.push({g,team:t.team,x:t.x,z:t.z,name:t.name})}
+function clearCaps(){for(const c of caps){scene.remove(c.g);c.g.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()})}caps.length=0}
 function segPt(ax,ay,az,bx,by,bz,px,py,pz){const dx=bx-ax,dy=by-ay,dz=bz-az,L2=dx*dx+dy*dy+dz*dz||1;const t=clamp(((px-ax)*dx+(py-ay)*dy+(pz-az)*dz)/L2,0,1);return Math.hypot(ax+dx*t-px,ay+dy*t-py,az+dz*t-pz)}
 function los(ax,ay,az,bx,by,bz){
   const dx=bx-ax,dy=by-ay,dz=bz-az,L=Math.hypot(dx,dy,dz),n=Math.ceil(L/.25);
@@ -1057,6 +1068,7 @@ function updateHud(dt){
     rg.fillStyle=e.team==='blue'?'#3fc4ff':'#ff8a2a';rg.globalAlpha=e.frozen?.45:1;rg.beginPath();rg.arc(rx(e.x),rz(e.z),7,0,TAU);rg.fill();rg.globalAlpha=1}
   for(let i=pings.length-1;i>=0;i--){const pg=pings[i],age=now-pg.t;if(age>4){pings.splice(i,1);continue}if(pg.team!=='blue')continue;
     rg.strokeStyle=pg.k===2?'#ff6b6b':'#ffd071';rg.lineWidth=3;rg.globalAlpha=1-age/4;rg.beginPath();rg.arc(rx(pg.x),rz(pg.z),8+(age%1)*14,0,TAU);rg.stroke();rg.globalAlpha=1}
+  for(const c of caps){if(c.team!=='blue')continue;rg.strokeStyle='#3fc4ff';rg.lineWidth=3;rg.globalAlpha=.85;const X=rx(c.x),Z=rz(c.z);rg.beginPath();rg.moveTo(X-6,Z-6);rg.lineTo(X+6,Z+6);rg.moveTo(X+6,Z-6);rg.lineTo(X-6,Z+6);rg.stroke();rg.globalAlpha=1}
   rg.save();rg.translate(rx(P.x),rz(P.z));rg.rotate(-P.yaw);rg.fillStyle='#fff';rg.beginPath();rg.moveTo(0,-12);rg.lineTo(8,9);rg.lineTo(0,5);rg.lineTo(-8,9);rg.fill();rg.restore();
 }
 
@@ -1102,6 +1114,7 @@ function freeze(t,src,head){
   src.money=Math.min(16000,src.money+(slot(src).k==='rafaga'?600:300));src.stats.f++;t.stats.d++;
   feed(src,t,'freeze',head);sfx.freeze(t.x,t.z,t===P);
   for(let i=0;i<5;i++)sparkFx(V3(t.x+rnd(-.4,.4),t.y+rnd(.3,1.8),t.z+rnd(-.4,.4)),0xfff6dc,rnd(.8,1.6),rnd(.3,.6));
+  dropCap(t);
   t.x=OX-60-t.id*3;t.z=OZ-60;t.y=0;t.vy=0;t.crouch=false;t.work=0; // fuera del mapa: está en la Central
   if(t===P){scoped=false;firing=false;toggleBuy(false);radioOpen(null);showMsg(sideOf(P)==='atk'?'Te deslumbraron. En la Central: pulsa ESPACIO para fabricar baterías.':'Te deslumbraron. En la Central: pulsa ESPACIO para reciclar baterías.',4)}
   checkElim();
@@ -1416,7 +1429,7 @@ function nextRound(){
   atkE.filter(e=>!e.isPlayer).forEach((b,i)=>b.routeIdx=b===beacon.carrier?0:i);
   const first=pick(['A','B']);defB.sort(()=>Math.random()-.5).forEach((b,i)=>b.site=i%2?(first==='A'?'B':'A'):first);
   for(const e of ents)if(!e.isPlayer)botBuy(e);
-  for(const s of smokes)s.sp.forEach(x=>scene.remove(x));smokes.length=0;for(const p of projs)scene.remove(p.m);projs.length=0;
+  clearCaps();for(const s of smokes)s.sp.forEach(x=>scene.remove(x));smokes.length=0;for(const p of projs)scene.remove(p.m);projs.length=0;
   phase='buy';phaseT=buyTime;liveT=0;scoped=false;recoilP=recoilY=0;buildVM();
   $('banner').hidden=true;
   const atk=sides.blue==='atk';
@@ -1594,7 +1607,7 @@ buildVM();
 let mapIdx=0;
 function setMap(i,save){
   if(!MAPS[i])return;mapIdx=i;loadGrid(MAPS[i]);buildScene();drawRadarBg();
-  for(const s of smokes)s.sp.forEach(x=>scene.remove(x));smokes.length=0;for(const p of projs)scene.remove(p.m);projs.length=0;
+  clearCaps();for(const s of smokes)s.sp.forEach(x=>scene.remove(x));smokes.length=0;for(const p of projs)scene.remove(p.m);projs.length=0;
   ents.forEach((e,k)=>{const a=e.team==='blue',sp=(a?ATK_SP:DEF_SP)[k%4];Object.assign(e,{x:cx(sp[0]),z:cz(sp[1]),y:0,vx:0,vz:0,yaw:MAP.yaw[a?0:1],pitch:0,frozen:false,frost:0,path:null})});
   Object.assign(beacon,{state:'dropped',x:SITE.A.x,z:SITE.A.z});
   for(const x of $('maps').children)x.classList.toggle('on',+x.dataset.m===i);$('mapsub').textContent=MAPS[i].sub;
@@ -1605,7 +1618,7 @@ $('maps').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b
 $('tomenu').addEventListener('click',()=>{state='menu';$('hud').hidden=true;$('over').hidden=true;$('start').hidden=false});
 {let i=0;try{i=Math.max(0,MAPS.findIndex(m=>m.id===localStorage.getItem('escarcha.map')))}catch(e){}setMap(i)}
 loadSoldier();
-window.__escarcha={RIG,setCityLight,city:v=>{cityTarget=v},get batteries(){return batteries},lamps:cityLamps,catchE:(t,s)=>freeze(t,s,false),JAILS,jailFor,hold:t=>{phase='buy';phaseT=t},cam:(p,t)=>{dbgCam=p?{p:V3(...p),t:V3(...t)}:null},ents,beacon,setMap,get map(){return MAP.id},get phase(){return phase},get state(){return state},get score(){return score},get now(){return now},set freeLook(v){freeLook=v},step:(n,dt=.033)=>{for(let i=0;i<n;i++){now+=dt;update(dt)}},grid};
+window.__escarcha={RIG,caps,setCityLight,city:v=>{cityTarget=v},get batteries(){return batteries},lamps:cityLamps,catchE:(t,s)=>freeze(t,s,false),JAILS,jailFor,hold:t=>{phase='buy';phaseT=t},cam:(p,t)=>{dbgCam=p?{p:V3(...p),t:V3(...t)}:null},ents,beacon,setMap,get map(){return MAP.id},get phase(){return phase},get state(){return state},get score(){return score},get now(){return now},set freeLook(v){freeLook=v},step:(n,dt=.033)=>{for(let i=0;i<n;i++){now+=dt;update(dt)}},grid};
 requestAnimationFrame(frame);
 }
 </script>
